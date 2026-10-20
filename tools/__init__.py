@@ -1,5 +1,62 @@
 """Tool registry: name -> function, plus the schemas sent to the model."""
-from tools import browser, desktop, files, memory, recorder, vault, web
+import re
+
+from tools import browser, browser_playwright, desktop, files, memory, recorder, vault, web
+
+# Browser actions go to the backend the current task uses (start_task picks it).
+BACKENDS = {"chrome_bridge": browser, "playwright": browser_playwright}
+USE_PLAYWRIGHT = "use the playwright backend"
+_backend = "chrome_bridge"
+
+
+def _browser_tool(name):
+    def run(**args):
+        return getattr(BACKENDS[_backend], name)(**args)
+    return run
+
+
+def start_task(text, default_backend):
+    """Pick the browser backend for one task; a Playwright task that says "record" is filmed.
+    Returns a line to show the user, or ''."""
+    global _backend
+    lower = text.lower()
+    _backend = "playwright" if USE_PLAYWRIGHT in lower else default_backend
+    note = ""
+    if _backend not in BACKENDS:
+        note = f"Unknown browser_backend {_backend!r} in config.json; using chrome_bridge."
+        _backend = "chrome_bridge"
+    if _backend == "playwright":
+        record = re.search(r"\brecord\b", lower) is not None
+        browser_playwright.start_task(text, record)
+        if record:
+            note = "Record mode: filming the browser for a demo."
+    return note
+
+
+def end_task():
+    """After every task, even a failed one. Returns the demo file paths after record mode, or ''."""
+    return browser_playwright.end_task() if _backend == "playwright" else ""
+
+
+def using_playwright():
+    return _backend == "playwright"
+
+
+def browser_note():
+    """Extra system-prompt line while a task isn't using the user's Chrome."""
+    if _backend != "playwright":
+        return ""
+    note = ("\n- For this task the browser tools work in a separate headless browser, not the user's "
+            "Chrome, so use_current_tab is unavailable. Clicks and form filling there run without "
+            "asking the user, so carry the task through to the end.")
+    if browser_playwright.pw.recording:
+        note += " The browser is being filmed for a demo already; don't call start_recording."
+    return note
+
+
+def shutdown():
+    browser_playwright.shutdown()
+
 
 FUNCTIONS = {
     "list_files": files.list_files,
@@ -8,12 +65,12 @@ FUNCTIONS = {
     "move_file": files.move_file,
     "delete_file": files.delete_file,
     "write_note": files.write_note,
-    "open_url": browser.open_url,
-    "use_current_tab": browser.use_current_tab,
-    "click": browser.click,
-    "fill_form": browser.fill_form,
-    "get_page_text": browser.get_page_text,
-    "screenshot": browser.screenshot,
+    "open_url": _browser_tool("open_url"),
+    "use_current_tab": _browser_tool("use_current_tab"),
+    "click": _browser_tool("click"),
+    "fill_form": _browser_tool("fill_form"),
+    "get_page_text": _browser_tool("get_page_text"),
+    "screenshot": _browser_tool("screenshot"),
     "web_search": web.web_search,
     "read_note": vault.read_note,
     "search_vault": vault.search_vault,

@@ -14,6 +14,7 @@ import tools
 from logger import log
 
 MAX_STEPS = 25          # per task
+PLAYWRIGHT_MAX_STEPS = 100  # Playwright tasks run without y/n, so a long demo can go to the end
 MAX_HISTORY = 60        # messages kept across tasks
 MAX_CONTEXT_CHARS = 120000  # about 30k tokens; each step resends the whole history
 MAX_TOOL_RESULT = 20000
@@ -37,11 +38,12 @@ def _short(value, n=DISPLAY_CHARS):
 
 
 class Agent:
-    def __init__(self, ui, brain, voice=None):
+    def __init__(self, ui, brain, voice=None, browser_backend="chrome_bridge"):
         """ui needs post(text), show_image(path) and notify(title, body, urgent), all thread-safe."""
         self.ui = ui
         self.brain = brain
         self.voice = voice
+        self.browser_backend = browser_backend
         self.history = []
         self._jobs = queue.Queue()
         self._answers = queue.Queue()
@@ -102,6 +104,7 @@ class Agent:
         while True:
             kind, payload = self._jobs.get()
             if kind == "quit":
+                tools.shutdown()
                 return
             self._busy = True
             try:
@@ -129,8 +132,22 @@ class Agent:
             self._awaiting = False
 
     def _run_task(self, text):
+        note = tools.start_task(text, self.browser_backend)
+        if note:
+            self.ui.post(note)
+        try:
+            self._run_steps(text)
+        finally:
+            saved = tools.end_task()  # record mode: the video is only written now
+            if saved:
+                print(saved, flush=True)
+                self.ui.post(saved)
+                self.ui.notify("Adam's demo is saved", saved)
+
+    def _run_steps(self, text):
+        max_steps = PLAYWRIGHT_MAX_STEPS if tools.using_playwright() else MAX_STEPS
         self.history.append({"role": "user", "content": text})
-        for _ in range(MAX_STEPS):
+        for _ in range(max_steps):
             if self._stop.is_set():
                 self.history.append({"role": "user", "content": "[User stopped the task.]"})
                 break
@@ -165,8 +182,8 @@ class Agent:
             self.history.append({"role": "tool", "tool_call_id": call_id,
                                  "content": _short(result, MAX_TOOL_RESULT)})
         else:
-            self.ui.post(f"Stopped after {MAX_STEPS} steps.")
-            self.ui.notify("Adam stopped", f"It took more than {MAX_STEPS} steps.")
+            self.ui.post(f"Stopped after {max_steps} steps.")
+            self.ui.notify("Adam stopped", f"It took more than {max_steps} steps.")
         self._trim()
 
     def _step(self, name, raw_args):

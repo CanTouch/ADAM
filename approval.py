@@ -1,14 +1,20 @@
 """Which actions wait for a y/n, and how to read the answer."""
 import re
 
+import tools
 from tools.files import note_path
 
 # Reads, searches and everything else run straight away.
 ALWAYS_CONFIRM = {"delete_file", "move_file", "fill_form", "click", "forget"}
+# In the separate Playwright browser these run without asking, so a task (or a recorded
+# demo) goes start to finish. In the user's own Chrome they still ask.
+PLAYWRIGHT_AUTO = {"fill_form", "click"}
 
 
 def needs_confirm(name, args):
     """Confirm deletes, moves, form filling, clicks, and changes to a file that already exists."""
+    if name in PLAYWRIGHT_AUTO and tools.using_playwright():
+        return False
     if name in ALWAYS_CONFIRM:
         return True
     if name == "write_note":

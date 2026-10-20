@@ -110,7 +110,7 @@ def main():
     if not cfg["api_key"]:
         window.post(f"First run: add your api_key to {CONFIG_PATH}, then restart Adam.")
     else:
-        agent = Agent(window, Brain(cfg), voice)
+        agent = Agent(window, Brain(cfg), voice, cfg["browser_backend"])
         window.attach(agent=agent)
         window.post("Adam ready." if not bridge.error else bridge.error)
         if not cfg["obsidian_vault"]:

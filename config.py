@@ -28,6 +28,7 @@ DEFAULT_CONFIG = {
     "speak_replies": True,
     "max_tokens": 4096,
     "fallback_models": [],
+    "browser_backend": "chrome_bridge",  # or "playwright": a separate headless browser
 }
 
 

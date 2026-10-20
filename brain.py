@@ -4,7 +4,7 @@ import platform
 from openai import OpenAI
 
 from config import NOTES_DIR
-from tools import SCHEMAS, memory
+from tools import SCHEMAS, browser_note, memory
 
 SYSTEM_PROMPT = (
     "You are Adam, a personal computer agent. You are direct, efficient, and never verbose. "
@@ -31,10 +31,11 @@ SYSTEM_PROMPT = (
 
 
 def system_prompt():
+    prompt = SYSTEM_PROMPT + browser_note()
     facts = memory.for_prompt()
     if not facts:
-        return SYSTEM_PROMPT
-    return SYSTEM_PROMPT + "\n\nWhat you remember about the user:\n" + facts
+        return prompt
+    return prompt + "\n\nWhat you remember about the user:\n" + facts
 
 
 class Brain:
