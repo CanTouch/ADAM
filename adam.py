@@ -7,7 +7,7 @@ import threading
 import traceback
 from pathlib import Path
 
-from config import CONFIG_PATH, ENV_PATH, api_key, ensure_sandbox, load_config
+from config import CONFIG_PATH, ENV_PATH, PROVIDERS, api_key, ensure_sandbox, llm_provider, load_config
 
 
 def already_running(listen):
@@ -110,9 +110,9 @@ def main():
     if "api_key" in cfg:
         window.post(f"{CONFIG_PATH.name} still has an api_key, which Adam no longer reads. Move the key "
                     f"to {ENV_PATH.name} as OPENROUTER_API_KEY and delete it from {CONFIG_PATH.name}.")
-    if not api_key():
-        window.post(f"First run: copy .env.example to {ENV_PATH}, put your OpenRouter key in it, "
-                    "then restart Adam.")
+    problem = llm_problem(cfg)
+    if problem:
+        window.post(problem)
     else:
         agent = Agent(window, Brain(cfg), voice, cfg["browser_backend"])
         window.attach(agent=agent)
@@ -122,6 +122,19 @@ def main():
         if listen:
             window.call(listen_now)
     window.run()
+
+
+def llm_problem(cfg):
+    """Why Adam can't reach its model yet (unknown provider, missing key), or ''."""
+    try:
+        provider = llm_provider(cfg)
+    except ValueError as e:
+        return str(e)
+    if api_key(provider):
+        return ""
+    p = PROVIDERS[provider]
+    return (f"No {p['name']} key: copy .env.example to {ENV_PATH} if you haven't, set {p['key_env']} "
+            "in it, then restart Adam.")
 
 
 def report_crash():

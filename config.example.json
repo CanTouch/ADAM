@@ -1,6 +1,6 @@
 {
-  "base_url": "https://openrouter.ai/api/v1",
-  "model": "deepseek/deepseek-chat",
+  "llm_provider": "groq",
+  "llm_model": "openai/gpt-oss-120b",
   "fallback_models": [],
   "max_tokens": 4096,
   "obsidian_vault": "/home/your-name/path/to/your-obsidian-vault",

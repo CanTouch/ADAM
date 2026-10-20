@@ -55,7 +55,7 @@ A Playwright task that includes the word **"record"** is filmed. For example:
 
 - Linux with an X11 desktop (developed on Linux Mint Cinnamon). Window tools use `wmctrl`; pop-ups use `notify-send`; spoken replies use `paplay`.
 - Python 3.10 or newer, with Tkinter.
-- An [OpenRouter](https://openrouter.ai) API key. Any model there with tool calling works; free models work too, with rate limits.
+- An API key from [Groq](https://console.groq.com) (the default) or [OpenRouter](https://openrouter.ai). The model must support tool calling. Free tiers work, with rate limits.
 - Google Chrome, for the Chrome Bridge backend.
 - Optional: OBS Studio, for screen recording.
 
@@ -82,23 +82,23 @@ mkdir -p ~/AgentSandbox/voices
 ### Your key and settings
 
 ```bash
-cp .env.example .env                 # then put your OpenRouter key in .env
+cp .env.example .env                 # then put your Groq or OpenRouter key in .env
 cp config.example.json config.json   # then set obsidian_vault to your vault folder
 ```
 
-The key is read only from the `OPENROUTER_API_KEY` environment variable, which Adam loads from `.env`. `config.json` holds settings and no secrets. Both files are ignored by git.
+The key is read only from the environment: `GROQ_API_KEY` or `OPENROUTER_API_KEY`, whichever your `llm_provider` uses, loaded from `.env`. `config.json` holds settings and no secrets. Both files are ignored by git.
 
 | Setting in `config.json` | What it does |
 |---|---|
-| `base_url` | The OpenAI-compatible endpoint. OpenRouter is `https://openrouter.ai/api/v1`. |
-| `model` | The model to use, e.g. `deepseek/deepseek-chat`. |
+| `llm_provider` | `"groq"` (default, `https://api.groq.com/openai/v1`) or `"openrouter"` (`https://openrouter.ai/api/v1`). |
+| `llm_model` | The model to use, e.g. `openai/gpt-oss-120b` on Groq or `deepseek/deepseek-chat` on OpenRouter. It must support tool calling: check [Groq's model list](https://console.groq.com/docs/models). |
 | `fallback_models` | Models to try in turn when the main one is busy (OpenRouter only). |
 | `max_tokens` | The longest answer the model may give. Lower it if you see "requires more credits". |
 | `obsidian_vault` | The folder of your Obsidian vault. Leave empty to turn the vault tools off. |
 | `speak_replies` | `true` or `false`. The same as saying "voice on" / "voice off". |
 | `browser_backend` | `"chrome_bridge"` or `"playwright"`. |
 
-Restart Adam after changing either file.
+Restart Adam after changing either file. When the provider's rate limit is reached, Adam says so and when it resets.
 
 ### Load the Adam Bridge extension in Chrome
 
@@ -137,10 +137,10 @@ The orb at the top shows what Adam is doing: blue is standing by, teal is listen
 ## Tests
 
 ```bash
-.venv/bin/python -m unittest tests.test_browser_playwright
+.venv/bin/python -m unittest tests.test_browser_playwright tests.test_llm_provider
 ```
 
-This runs a recorded Playwright task against a local page and checks that the video and trace are saved, and that approvals behave as described above.
+`tests.test_llm_provider` checks the provider settings and the rate-limit message (with a fake 429, no real request). The Playwright tests run a recorded Playwright task against a local page and check that the video and trace are saved, and that approvals behave as described above.
 
 ## License
 

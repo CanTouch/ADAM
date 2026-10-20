@@ -11,6 +11,7 @@ import uuid
 
 import approval
 import tools
+from brain import RateLimited
 from logger import log
 
 MAX_STEPS = 25          # per task
@@ -154,6 +155,11 @@ class Agent:
             self._fit()
             try:
                 msg = self.brain.next(self.history)
+            except RateLimited as e:  # a short message with the reset time, not the raw error
+                log("model", {}, "rate limited", str(e))
+                self.ui.post(str(e))
+                self.ui.notify("Adam hit a rate limit", str(e))
+                break
             except Exception as e:
                 log("model", {}, "error", str(e))
                 self.ui.post(f"Model error: {e}")
