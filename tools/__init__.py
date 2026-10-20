@@ -136,7 +136,7 @@ SCHEMAS = [
     _tool("close_window", "Close a window. The app may ask to save first.",
           window="Window title (or part of it) or id"),
     _tool("remember", "Save a lasting fact about the user to your memory, kept across restarts.",
-          fact="One short fact, e.g. 'Prefers dark mode' or 'Works at KuppeLabs'"),
+          fact="One short fact, e.g. 'Prefers dark mode' or 'Works night shifts'"),
     _tool("forget", "Remove remembered facts that contain this text.", text="Text to match"),
     _tool("start_recording", "Start recording the whole screen with OBS Studio (opens OBS if needed)."),
     _tool("stop_recording", "Stop the OBS screen recording and say where the video was saved."),

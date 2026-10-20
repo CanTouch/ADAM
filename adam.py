@@ -7,7 +7,7 @@ import threading
 import traceback
 from pathlib import Path
 
-from config import CONFIG_PATH, ensure_sandbox, load_config
+from config import CONFIG_PATH, ENV_PATH, api_key, ensure_sandbox, load_config
 
 
 def already_running(listen):
@@ -62,7 +62,7 @@ def main():
 
     def on_submit(text):
         if agent is None:
-            window.post(f"Add your api_key to {CONFIG_PATH}, then restart Adam.")
+            window.post(f"Add OPENROUTER_API_KEY to {ENV_PATH}, then restart Adam.")
         else:
             agent.handle_input(text)
 
@@ -107,8 +107,12 @@ def main():
     if early and not listen:
         window.call(window.summon)
 
-    if not cfg["api_key"]:
-        window.post(f"First run: add your api_key to {CONFIG_PATH}, then restart Adam.")
+    if "api_key" in cfg:
+        window.post(f"{CONFIG_PATH.name} still has an api_key, which Adam no longer reads. Move the key "
+                    f"to {ENV_PATH.name} as OPENROUTER_API_KEY and delete it from {CONFIG_PATH.name}.")
+    if not api_key():
+        window.post(f"First run: copy .env.example to {ENV_PATH}, put your OpenRouter key in it, "
+                    "then restart Adam.")
     else:
         agent = Agent(window, Brain(cfg), voice, cfg["browser_backend"])
         window.attach(agent=agent)

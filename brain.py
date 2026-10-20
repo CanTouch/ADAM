@@ -3,7 +3,7 @@ import platform
 
 from openai import OpenAI
 
-from config import NOTES_DIR
+from config import NOTES_DIR, api_key
 from tools import SCHEMAS, browser_note, memory
 
 SYSTEM_PROMPT = (
@@ -45,7 +45,7 @@ class Brain:
         self.max_tokens = int(cfg["max_tokens"])
         # OpenRouter only: models to try in turn when the main one is busy or down.
         self.fallbacks = list(cfg["fallback_models"])
-        self.client = OpenAI(api_key=cfg["api_key"], base_url=cfg["base_url"], timeout=90)
+        self.client = OpenAI(api_key=api_key(), base_url=cfg["base_url"], timeout=90)
 
     def next(self, history):
         """Return the model's next message (may contain tool_calls)."""

@@ -1,8 +1,22 @@
 # Secrets: never saved in the history
+.env
 config.json
 extension/config.js
 
-# Rebuilt or personal, not source
-.venv/
+# Python
 __pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Output. Adam normally writes to ~/AgentSandbox and ~/Videos/adam-demos;
+# these catch anything that lands in this folder instead.
 adam_error.txt
+adam-demos/
+screenshots/
+logs/
+test-results/
+playwright-report/
+*.webm
+trace.zip

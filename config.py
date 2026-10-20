@@ -1,10 +1,17 @@
-"""Config file and AgentSandbox folders. Both are created on first run."""
+"""Config file, API key and AgentSandbox folders. The config file and folders are created on first run.
+
+The OpenRouter key lives only in the environment (OPENROUTER_API_KEY), usually set in
+a .env file next to this one. config.json holds settings, never secrets.
+"""
 import json
 import os
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 PROJECT_DIR = Path(__file__).resolve().parent
 CONFIG_PATH = PROJECT_DIR / "config.json"
+ENV_PATH = PROJECT_DIR / ".env"
 
 # C:\AgentSandbox on Windows; ~/AgentSandbox elsewhere so the code can be tested off Windows.
 SANDBOX = Path(r"C:\AgentSandbox") if os.name == "nt" else Path.home() / "AgentSandbox"
@@ -21,7 +28,6 @@ BRIDGE_PORT = 47615
 BRIDGE_TOKEN_FILE = SANDBOX / "bridge_token.txt"
 
 DEFAULT_CONFIG = {
-    "api_key": "",
     "base_url": "https://openrouter.ai/api/v1",
     "model": "deepseek/deepseek-chat",
     "obsidian_vault": "",
@@ -30,6 +36,12 @@ DEFAULT_CONFIG = {
     "fallback_models": [],
     "browser_backend": "chrome_bridge",  # or "playwright": a separate headless browser
 }
+
+
+def api_key():
+    """The OpenRouter key from OPENROUTER_API_KEY. A variable already set in the environment wins over .env."""
+    load_dotenv(ENV_PATH)
+    return os.environ.get("OPENROUTER_API_KEY", "").strip()
 
 
 def ensure_sandbox():

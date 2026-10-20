@@ -1,63 +1,126 @@
 # A.D.A.M
 
-Adam is your personal computer agent. You tell it what you want, by typing or by voice, and it does it one step at a time on this computer: finding files, writing notes, browsing in your own Chrome, reading your Obsidian vault, opening apps and windows.
+Adam is a personal computer agent for the Linux desktop. You tell it what you want, by typing or by voice, and it does the job one step at a time: finding and organising files, writing notes, reading your Obsidian vault, opening apps and windows, and working in a web browser. Before anything destructive, it stops and asks you.
 
-## Starting Adam
+**Demo video:** \<link\>
 
-- Adam starts by itself when you log in.
-- To start it yourself, open the menu and search for **Adam**, or run `./run_adam.sh` in this folder.
-- Only one Adam runs at a time. Starting it again just brings the window forward.
+## What Adam can do
 
-## Talking to Adam
+- **Voice or typed commands.** Type in Adam's window, or press a shortcut and speak. Speech is turned into text on your own computer (faster-whisper), and Adam can answer out loud (Piper). No audio leaves the machine.
+- **Files.** List, read, search, move and rename files, send them to the Trash, and write markdown notes to `~/AgentSandbox/notes`.
+- **Obsidian vault.** Search and read the notes in your vault. Adam never changes the vault.
+- **Desktop.** Open installed apps, files and folders; list, focus, minimise and close windows.
+- **Web.** Search the web (DuckDuckGo, no key needed) and drive a browser (see below).
+- **Memory.** "Remember that..." keeps a fact across restarts; "forget..." removes it.
+- **Screen recording.** "Start recording" / "stop recording" films the whole screen through OBS Studio.
 
-- **Type:** click the box at the bottom ("Ask Adam anything..."), type, and press Enter.
-- **Speak:** press **Super+A** (Super is the Windows-logo key). Say your request after the pop-up appears. The Adam window doesn't need to be open. You can also click the microphone button.
-- **Stop:** say or type `stop`, or click the square button. This cancels the current task and stops Adam talking.
-- **Replies out loud:** say or type `voice off` or `voice on`, or click the speaker button. Adam remembers your choice.
+### Approval before destructive actions
 
-When the Adam window is hidden, pop-ups in the corner of the screen show what it heard and what it answered.
+Adam asks you to answer `y` or `n` (typed or spoken) before it:
 
-## The orb
+- deletes a file (it goes to the Trash)
+- moves or renames a file
+- clicks or types into a form in your own Chrome
+- adds to a note that already exists
+- forgets something from its memory
 
-The orb at the top shows what Adam is doing:
+Reading, searching and opening things happen straight away. In the separate Playwright browser, clicks and form filling run without asking, so a task or a recorded demo can go from start to finish.
 
-| Colour | Meaning |
+Every action, with its approval decision and result, is logged to `~/AgentSandbox/logs/adam_log.txt`.
+
+## Two browser backends
+
+| | Chrome Bridge (default) | Playwright |
+|---|---|---|
+| Browser | Your own Google Chrome, already signed in to your accounts | A separate headless Chromium, nothing shared with your Chrome |
+| How it connects | The Adam Bridge extension in `extension/` talks to Adam over a local WebSocket (127.0.0.1, token-protected) | Playwright starts and controls the browser |
+| Good for | Everyday tasks on sites you're logged in to; "use this tab" works on the page you're looking at | Repeatable runs and recorded demos |
+| Clicks and forms | Ask first | Run without asking |
+
+Pick the default with `"browser_backend"` in `config.json` (`"chrome_bridge"` or `"playwright"`). To use Playwright for one task, include the words **"use the playwright backend"** in the request.
+
+### Record mode (Playwright)
+
+A Playwright task that includes the word **"record"** is filmed. For example:
+
+> Use the playwright backend and record a demo of searching for Linux Mint on duckduckgo.com
+
+- The video (1280×720 .webm) and a Playwright trace (`trace.zip`) are saved to `~/Videos/adam-demos/<task-name>-<YYYYMMDD-HHMM>/`. Adam shows both paths when the task ends, even if a step failed.
+- A caption bar at the bottom of the page says what Adam is about to do ("Step 3: clicking 'Submit'"), and the element it's about to use is outlined in orange. Actions are slowed down so viewers can follow.
+- Open the trace with `.venv/bin/playwright show-trace trace.zip` to step through every action with screenshots and page snapshots.
+- With the Chrome Bridge backend, "record" keeps its usual meaning: an OBS screen recording.
+
+## Requirements
+
+- Linux with an X11 desktop (developed on Linux Mint Cinnamon). Window tools use `wmctrl`; pop-ups use `notify-send`; spoken replies use `paplay`.
+- Python 3.10 or newer, with Tkinter.
+- An [OpenRouter](https://openrouter.ai) API key. Any model there with tool calling works; free models work too, with rate limits.
+- Google Chrome, for the Chrome Bridge backend.
+- Optional: OBS Studio, for screen recording.
+
+## Install
+
+```bash
+# System packages (Debian / Ubuntu / Mint)
+sudo apt install python3-venv python3-tk wmctrl libnotify-bin pulseaudio-utils libportaudio2
+
+# Get the code and its Python packages
+git clone https://github.com/CanTouch/ADAM.git
+cd ADAM
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+
+# The browser Playwright drives
+.venv/bin/playwright install chromium
+
+# The voice Adam speaks with (the speech-recognition model downloads itself on first use)
+mkdir -p ~/AgentSandbox/voices
+.venv/bin/python -m piper.download_voices en_US-lessac-medium --download-dir ~/AgentSandbox/voices
+```
+
+### Your key and settings
+
+```bash
+cp .env.example .env                 # then put your OpenRouter key in .env
+cp config.example.json config.json   # then set obsidian_vault to your vault folder
+```
+
+The key is read only from the `OPENROUTER_API_KEY` environment variable, which Adam loads from `.env`. `config.json` holds settings and no secrets. Both files are ignored by git.
+
+| Setting in `config.json` | What it does |
 |---|---|
-| Blue, slowly breathing | Standing by |
-| Teal, rings pulsing with your voice | Listening |
-| Violet, spinning fast | Working |
-| Sky blue | Speaking |
-| Amber | Waiting for your OK |
-| Red | Something went wrong (the message is in the conversation) |
+| `base_url` | The OpenAI-compatible endpoint. OpenRouter is `https://openrouter.ai/api/v1`. |
+| `model` | The model to use, e.g. `deepseek/deepseek-chat`. |
+| `fallback_models` | Models to try in turn when the main one is busy (OpenRouter only). |
+| `max_tokens` | The longest answer the model may give. Lower it if you see "requires more credits". |
+| `obsidian_vault` | The folder of your Obsidian vault. Leave empty to turn the vault tools off. |
+| `speak_replies` | `true` or `false`. The same as saying "voice on" / "voice off". |
+| `browser_backend` | `"chrome_bridge"` or `"playwright"`. |
 
-Under the title, the **CHROME** light is green when the Chrome extension is connected. The **VOICE** light is on when spoken replies are on.
+Restart Adam after changing either file.
 
-The first time Adam starts after the orb design changes, it takes about 20 seconds to draw all the orb colours in the background. After that they load instantly.
+### Load the Adam Bridge extension in Chrome
 
-## Approvals
+1. Start Adam once (see below). On startup it writes `extension/config.js`, which holds the token the extension uses to connect.
+2. In Chrome, open `chrome://extensions` and turn on **Developer mode** (top right).
+3. Click **Load unpacked** and choose the `extension` folder of this project.
 
-Adam asks before it does any of these:
+Adam's tab is grouped and labelled **Adam**. The **CHROME** light in Adam's window turns green when the extension is connected.
 
-- deleting a file (it goes to the Trash)
-- moving or renaming a file
-- clicking on a web page
-- typing into a form on a web page
-- adding to a note that already exists
-- forgetting something from its memory
+## Run
 
-Answer by typing `y` or `n`, or press Super+A and say "yes" or "no". Everything else, such as reading, searching and opening things, happens straight away.
+```bash
+./run_adam.sh
+```
 
-## Memory
+- **Type:** write in the box at the bottom of the window and press Enter.
+- **Speak:** click the microphone button. For a keyboard shortcut, add a custom shortcut in your desktop's keyboard settings that runs `/path/to/ADAM/run_adam.sh --listen`. Pressing it makes Adam listen without bringing its window forward; press it again when you've finished talking.
+- **Stop:** say or type `stop`, or click the square button.
+- **Voice replies:** say or type `voice off` or `voice on`.
 
-Tell Adam "remember that..." and it keeps that fact across restarts. Tell it "forget ..." to remove a fact. The memory is a plain text file you can read or edit yourself: `~/AgentSandbox/memory.md`.
+Only one Adam runs at a time; starting it again brings the window forward.
 
-## Recording the screen
-
-Say or type "start recording" and Adam records the whole screen, with sound, using OBS Studio. Say "stop recording" and Adam tells you where the video was saved (your home folder, named by date and time).
-
-- If OBS isn't open, Adam opens it quietly in the tray (the system-tray icon near the clock). On this computer that takes about 40 seconds the first time; after that, recording starts at once.
-- Adam makes its own OBS scene called **Adam Demo**. Your other OBS scenes are left alone.
-- Videos are 1280×720. To change that, open OBS, then Settings > Video.
+The orb at the top shows what Adam is doing: blue is standing by, teal is listening, violet is working, sky blue is speaking, amber is waiting for your OK, and red means something went wrong.
 
 ## Where things are
 
@@ -65,31 +128,19 @@ Say or type "start recording" and Adam records the whole screen, with sound, usi
 |---|---|
 | Notes Adam writes | `~/AgentSandbox/notes/` |
 | Screenshots | `~/AgentSandbox/screenshots/` |
-| Log of every action | `~/AgentSandbox/logs/adam_log.txt` |
+| Action log | `~/AgentSandbox/logs/adam_log.txt` |
 | Memory | `~/AgentSandbox/memory.md` |
-| Voice files | `~/AgentSandbox/voices/` |
-| If Adam crashes | `adam_error.txt` in this folder |
+| Recorded demos (Playwright) | `~/Videos/adam-demos/` |
+| Crash report | `adam_error.txt` in the project folder |
 
-Adam can only read your Obsidian vault. It never changes it.
+## Tests
 
-## Settings: `config.json`
+```bash
+.venv/bin/python -m unittest tests.test_browser_playwright
+```
 
-| Setting | What it does |
-|---|---|
-| `api_key` | Your key for the AI model. Keep it secret. |
-| `base_url` | Where the AI model lives. OpenRouter is `https://openrouter.ai/api/v1`. |
-| `model` | Which AI model to use. Right now it's a free one, `google/gemma-4-26b-a4b-it:free`. |
-| `fallback_models` | Backup models Adam tries, in order, when the main one is busy. OpenRouter only. |
-| `max_tokens` | The longest answer the model may give (4096). Lower it if you get "requires more credits" errors. |
-| `obsidian_vault` | The folder of your Obsidian vault. |
-| `speak_replies` | `true` or `false`. The same as saying "voice on" or "voice off". |
+This runs a recorded Playwright task against a local page and checks that the video and trace are saved, and that approvals behave as described above.
 
-Restart Adam after editing this file. Close the window, then start it again.
+## License
 
-**Free models:** Adam currently runs on free models, so it works without credit. They can be slower, a little less careful, and sometimes busy. If every model is busy, you'll see a red "Model error". Wait a minute and try again.
-
-**Going back to the paid model:** top up at openrouter.ai, then set `model` to `deepseek/deepseek-chat` and `fallback_models` to `[]`. Or use DeepSeek directly: create a key at platform.deepseek.com, then set `api_key` to it, `base_url` to `https://api.deepseek.com`, `model` to `deepseek-chat`, and `fallback_models` to `[]`.
-
-## Chrome
-
-Adam browses in your normal Google Chrome, in a tab labelled **Adam**. This needs the **Adam Bridge** extension, which is in the `extension` folder of this project and loaded in Chrome. To have Adam work on the page you're already looking at, say "use this tab" or "on this page...".
+MIT. See [LICENSE](LICENSE).
