@@ -5,7 +5,7 @@ when config.json has "browser_backend": "playwright", or when a task says "use t
 playwright backend". Clicks and form filling here run without a y/n (see approval.py).
 
 Record mode (a Playwright task that says "record") films the browser for a demo: the
-video and a trace go to ~/Videos/adam-demos/<task>-<YYYYMMDD-HHMM>/, every step gets a
+video and a trace go to ~/Videos/adam-demos/<task-name>-<YYYYMMDD-HHMM>/, every step gets a
 caption at the bottom of the page, and the element Adam is about to use is outlined in
 orange first.
 
@@ -25,6 +25,9 @@ SLOW_MO = 350        # ms pause before each browser action in record mode, so vi
 HIGHLIGHT_MS = 600
 TYPE_DELAY = 40      # ms per key when typing in record mode
 TIMEOUT_MS = 15000
+DEFAULT_TASK_NAME = "adam-task"
+# The quoted name after the word "task": task "Portal Transfer Demo", task: 'jobs-upload'
+TASK_NAME = re.compile(r"""\btask(?:\s*[:=]\s*|\s+)(?:"([^"]*)"|“([^”"]*)[”"]|'([^']*)'|‘([^’']*)[’'])""", re.I)
 
 CAPTION_JS = """text => {
   let bar = document.getElementById('__adam_caption');
@@ -47,9 +50,17 @@ OUTLINE_JS = """(el, ms) => new Promise(done => {
 })"""
 
 
-def _slug(text, n=40):
-    """'Record a demo of the jobs page!' -> 'record-a-demo-of-the-jobs-page'"""
-    return "-".join(re.findall(r"[a-z0-9]+", text.lower()))[:n].strip("-") or "task"
+def _task_name(text, n=80):
+    """Record-mode folder name, only from the quoted name after "task", never the rest of the request:
+    'record task "Portal Transfer Demo" on the jobs site' -> 'portal-transfer-demo'; no quoted name -> 'adam-task'.
+    Characters that don't belong in a folder name (slashes and the like) are dropped."""
+    m = TASK_NAME.search(text)
+    if not m:
+        return DEFAULT_TASK_NAME
+    name = next(g for g in m.groups() if g is not None)
+    name = re.sub(r"\s+", "-", name.strip().lower())
+    name = re.sub(r"[^\w.-]", "", name).lstrip(".-")[:n]
+    return name or DEFAULT_TASK_NAME
 
 
 def _short(text, n=60):
@@ -78,7 +89,7 @@ class PlaywrightBrowser:
         self._step = 0
         if record:
             self.close()
-            self.recording = DEMOS_DIR / f"{_slug(task)}-{datetime.now():%Y%m%d-%H%M}"
+            self.recording = DEMOS_DIR / f"{_task_name(task)}-{datetime.now():%Y%m%d-%H%M}"
 
     def end_task(self):
         """Called after each task, even one that failed. In record mode, close the context

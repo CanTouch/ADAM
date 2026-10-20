@@ -60,5 +60,43 @@ class ApprovalTest(unittest.TestCase):
         self.assertTrue(approval.needs_confirm("fill_form", {}))
 
 
+class FolderNameTest(unittest.TestCase):
+    def test_quoted_task_name_is_used(self):
+        cases = {
+            'Use the playwright backend and record task "portal-transfer-demo" on the jobs site':
+                "portal-transfer-demo",
+            'record task "Portal Transfer Demo" and fill in the form': "portal-transfer-demo",
+            "Record a demo. Task: “Quarterly  Report”": "quarterly-report",
+            "record TASK 'Upload Jobs' now": "upload-jobs",
+            'record task "Bob\'s demo"': "bobs-demo",           # apostrophe dropped
+        }
+        for text, name in cases.items():
+            self.assertEqual(browser_playwright._task_name(text), name, text)
+
+    def test_no_quoted_name_gives_adam_task(self):
+        for text in ["record a demo of uploading the job files",
+                     'record "portal-transfer-demo" please',     # quoted, but not after "task"
+                     "record the task's steps on example.com",   # an apostrophe isn't a quote
+                     'record task ""',
+                     'record task "   "']:
+            self.assertEqual(browser_playwright._task_name(text), "adam-task", text)
+
+    def test_unsafe_characters_are_dropped(self):
+        self.assertEqual(browser_playwright._task_name('record task "../../etc"'), "etc")
+        self.assertEqual(browser_playwright._task_name('record task "a/b c"'), "ab-c")
+
+    def test_record_folder_is_name_and_time(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(browser_playwright, "DEMOS_DIR", Path(tmp)):
+            tools.start_task('Use the playwright backend and record task "Portal Transfer Demo" '
+                             "on the staff portal, then upload job-002.txt", "chrome_bridge")
+            try:
+                folder = browser_playwright.pw.recording
+                self.assertEqual(folder.parent, Path(tmp))
+                self.assertRegex(folder.name, r"^portal-transfer-demo-\d{8}-\d{4}$")
+            finally:
+                tools.end_task()
+
+
 if __name__ == "__main__":
     unittest.main()

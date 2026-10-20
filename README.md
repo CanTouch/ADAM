@@ -46,6 +46,7 @@ A Playwright task that includes the word **"record"** is filmed. For example:
 > Use the playwright backend and record a demo of searching for Linux Mint on duckduckgo.com
 
 - The video (1280×720 .webm) and a Playwright trace (`trace.zip`) are saved to `~/Videos/adam-demos/<task-name>-<YYYYMMDD-HHMM>/`. Adam shows both paths when the task ends, even if a step failed.
+- To name the folder, put the name in quotes after the word "task": `record task "Portal Transfer Demo"` saves to `portal-transfer-demo-20261020-2215/`. Without a quoted name the folder is `adam-task-<YYYYMMDD-HHMM>/`. The rest of the request is never used for the name.
 - A caption bar at the bottom of the page says what Adam is about to do ("Step 3: clicking 'Submit'"), and the element it's about to use is outlined in orange. Actions are slowed down so viewers can follow.
 - Open the trace with `.venv/bin/playwright show-trace trace.zip` to step through every action with screenshots and page snapshots.
 - With the Chrome Bridge backend, "record" keeps its usual meaning: an OBS screen recording.
