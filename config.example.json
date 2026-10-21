@@ -2,7 +2,7 @@
   "llm_provider": "groq",
   "llm_model": "openai/gpt-oss-120b",
   "fallback_models": [],
-  "max_tokens": 4096,
+  "max_tokens": 2048,
   "obsidian_vault": "/home/your-name/path/to/your-obsidian-vault",
   "speak_replies": true,
   "browser_backend": "chrome_bridge"

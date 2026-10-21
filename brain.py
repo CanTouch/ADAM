@@ -1,4 +1,5 @@
 """Talks to the model through Groq's or OpenRouter's OpenAI-compatible endpoint (llm_provider in config.json)."""
+import json
 import platform
 import re
 import time
@@ -8,7 +9,18 @@ import openai
 from openai import OpenAI
 
 from config import NOTES_DIR, PROVIDERS, api_key, llm_provider
-from tools import SCHEMAS, browser_note, memory
+from logger import log
+from tools import BROWSER_TOOLS, SCHEMAS, browser_note, memory
+
+# Keeping requests small enough for free tiers (Groq's allows 8,000 tokens a minute).
+PAGE_TEXT_CHARS = 3000   # page text sent to the model
+BROWSER_HISTORY = 6      # messages sent after the task text during browser tasks
+RETRY_HISTORY = 2        # the one retry after a "request too large" (413)
+RETRY_PAGE_TEXT_CHARS = 1000
+TRUNCATED = "[truncated]"
+SCREENSHOT_DONE = "[screenshot taken]"
+LEFT_OUT = "\n\n[Earlier steps of this task are left out to save space.]"
+TOOLS_CHARS = len(json.dumps(SCHEMAS))  # the tool list goes with every request
 
 SYSTEM_PROMPT = (
     "You are Adam, a personal computer agent. You are direct, efficient, and never verbose. "
@@ -42,8 +54,15 @@ def system_prompt():
     return prompt + "\n\nWhat you remember about the user:\n" + facts
 
 
-class RateLimited(Exception):
-    """The provider answered 429. str() is a short message for the user, never the raw error."""
+class LimitReached(Exception):
+    """The provider refused a request over one of its limits. str() is a short message for the user,
+    never the raw error; title is the pop-up heading."""
+    title = "Adam hit a limit"
+
+
+class RateLimited(LimitReached):
+    """The provider answered 429."""
+    title = "Adam hit a rate limit"
 
     def __init__(self, provider, reset_at=None):
         self.provider, self.reset_at = provider, reset_at
@@ -54,6 +73,27 @@ class RateLimited(Exception):
             wait = f"{wait} seconds" if wait < 90 else f"{-(-wait // 60)} minutes"
             when = f"It resets at {datetime.fromtimestamp(reset_at):%H:%M:%S} (in {wait})."
         super().__init__(f"{provider} rate limit reached. {when}")
+
+
+class TooLarge(LimitReached):
+    """The provider answered 413 (request too large), even to the trimmed retry."""
+    title = "Adam's request was too large"
+
+    def __init__(self, provider, model, limit=None):
+        self.provider, self.model, self.limit = provider, model, limit
+        why = f"The limit is {limit}." if limit else "It didn't say what the limit is."
+        super().__init__(f"{provider} says the request is too large for {model}, even after trimming. {why}")
+
+
+def _limit(err):
+    """'8,000 tokens per minute' from a 413's message, or None."""
+    body = err.body if isinstance(err.body, dict) else {}
+    text = str(body.get("message") or "")
+    m = re.search(r"on ([a-z ]+?) \(\w+\): Limit (\d+)", text)  # Groq: "on tokens per minute (TPM): Limit 8000"
+    if m:
+        return f"{int(m.group(2)):,} {m.group(1)}"
+    m = re.search(r"Limit (\d+)", text)
+    return f"{int(m.group(1)):,} tokens" if m else None
 
 
 def _duration(text):
@@ -87,6 +127,44 @@ def _reset_at(err):
     return None
 
 
+def _cut(text, n):
+    return text if len(text) <= n else text[:n] + "\n" + TRUNCATED
+
+
+def build_messages(history, keep=None, page_chars=PAGE_TEXT_CHARS):
+    """The messages one request sends: the system prompt, then the history made smaller.
+    During a browser task (or whenever keep is given), only the task text and the last `keep` messages
+    go. Page text is cut to page_chars, and a screenshot result the model has already seen becomes
+    "[screenshot taken]". The history itself isn't changed."""
+    names = {c["id"]: c["function"]["name"] for m in history for c in m.get("tool_calls") or []}
+    start = max((i for i, m in enumerate(history) if m["role"] == "user"), default=0)
+    task = history[start:]  # the current task: its text, then its steps
+    if keep is None and any(names.get(m.get("tool_call_id")) in BROWSER_TOOLS for m in task):
+        keep = BROWSER_HISTORY
+    if keep is not None and task:
+        steps = task[1:][-keep:]
+        while steps and steps[0]["role"] == "tool":  # a tool result must follow the call that asked for it
+            steps.pop(0)
+        head = task[0]
+        if len(steps) < len(task) - 1:
+            head = {**head, "content": head["content"] + LEFT_OUT}
+        history = [head] + steps
+    out = []
+    for i, m in enumerate(history):
+        name = names.get(m.get("tool_call_id"))
+        if name == "get_page_text":
+            m = {**m, "content": _cut(m["content"], page_chars)}
+        elif name == "screenshot" and i < len(history) - 1:
+            m = {**m, "content": SCREENSHOT_DONE}
+        out.append(m)
+    return [{"role": "system", "content": system_prompt()}] + out
+
+
+def estimate_tokens(messages):
+    """Rough size of a request: characters / 4, counting the tool list."""
+    return (len(json.dumps(messages, ensure_ascii=False)) + TOOLS_CHARS) // 4
+
+
 class Brain:
     def __init__(self, cfg):
         self.provider = llm_provider(cfg)
@@ -100,11 +178,28 @@ class Brain:
         self.client = OpenAI(api_key=api_key(self.provider), base_url=info["base_url"], timeout=90)
 
     def next(self, history):
-        """Return the model's next message (may contain tool_calls). Raises RateLimited on a 429."""
+        """Return the model's next message (may contain tool_calls). Raises RateLimited on a 429, and
+        TooLarge when a request is too large (413) even after one retry with less history and page text."""
+        try:
+            return self._send(build_messages(history), "request")
+        except openai.APIStatusError as e:
+            if e.status_code != 413:
+                raise
+        smaller = build_messages(history, keep=RETRY_HISTORY, page_chars=RETRY_PAGE_TEXT_CHARS)
+        try:
+            return self._send(smaller, "retry, trimmed after 413")
+        except openai.APIStatusError as e:
+            if e.status_code != 413:
+                raise
+            raise TooLarge(self.provider_name, self.model, _limit(e)) from None
+
+    def _send(self, messages, kind):
+        log("model", {"provider": self.provider, "model": self.model, "messages": len(messages)}, kind,
+            f"about {estimate_tokens(messages):,} tokens, plus up to {self.max_tokens:,} for the answer")
         try:
             resp = self.client.chat.completions.create(
                 model=self.model,
-                messages=[{"role": "system", "content": system_prompt()}] + history,
+                messages=messages,
                 tools=SCHEMAS,
                 max_tokens=self.max_tokens,
                 extra_body={"models": self.fallbacks} if self.fallbacks else None,

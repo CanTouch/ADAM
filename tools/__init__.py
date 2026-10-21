@@ -6,6 +6,7 @@ from tools import browser, browser_playwright, desktop, files, memory, recorder,
 # Browser actions go to the backend the current task uses (start_task picks it).
 BACKENDS = {"chrome_bridge": browser, "playwright": browser_playwright}
 USE_PLAYWRIGHT = "use the playwright backend"
+BROWSER_TOOLS = {"open_url", "use_current_tab", "click", "fill_form", "get_page_text", "screenshot"}
 _backend = "chrome_bridge"
 
 

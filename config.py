@@ -39,7 +39,7 @@ DEFAULT_CONFIG = {
     "llm_model": "openai/gpt-oss-120b",  # must support tool calling; see console.groq.com/docs/models
     "obsidian_vault": "",
     "speak_replies": True,
-    "max_tokens": 4096,
+    "max_tokens": 2048,
     "fallback_models": [],
     "browser_backend": "chrome_bridge",  # or "playwright": a separate headless browser
 }

@@ -93,12 +93,14 @@ The key is read only from the environment: `GROQ_API_KEY` or `OPENROUTER_API_KEY
 | `llm_provider` | `"groq"` (default, `https://api.groq.com/openai/v1`) or `"openrouter"` (`https://openrouter.ai/api/v1`). |
 | `llm_model` | The model to use, e.g. `openai/gpt-oss-120b` on Groq or `deepseek/deepseek-chat` on OpenRouter. It must support tool calling: check [Groq's model list](https://console.groq.com/docs/models). |
 | `fallback_models` | Models to try in turn when the main one is busy (OpenRouter only). |
-| `max_tokens` | The longest answer the model may give. Lower it if you see "requires more credits". |
+| `max_tokens` | The longest answer the model may give (2048 by default). Providers count it toward their limits, so lower it if you see "requires more credits" or "request too large". |
 | `obsidian_vault` | The folder of your Obsidian vault. Leave empty to turn the vault tools off. |
 | `speak_replies` | `true` or `false`. The same as saying "voice on" / "voice off". |
 | `browser_backend` | `"chrome_bridge"` or `"playwright"`. |
 
 Restart Adam after changing either file. When the provider's rate limit is reached, Adam says so and when it resets.
+
+To keep each request small, Adam sends at most 3,000 characters of a web page, and during browser tasks only the task and its last 6 messages. If the provider still says a request is too large (413), Adam tries once more with the last 2 messages and 1,000 characters of page text, then tells you the provider's limit. The action log shows the rough size of every request in tokens.
 
 ### Load the Adam Bridge extension in Chrome
 
@@ -140,7 +142,7 @@ The orb at the top shows what Adam is doing: blue is standing by, teal is listen
 .venv/bin/python -m unittest tests.test_browser_playwright tests.test_llm_provider
 ```
 
-`tests.test_llm_provider` checks the provider settings and the rate-limit message (with a fake 429, no real request). The Playwright tests run a recorded Playwright task against a local page and check that the video and trace are saved, and that approvals behave as described above.
+`tests.test_llm_provider` checks the provider settings, the rate-limit message (with a fake 429, no real request), and how requests are kept small, including the retry after a fake 413. The Playwright tests run a recorded Playwright task against a local page and check that the video and trace are saved, and that approvals behave as described above.
 
 ## License
 
