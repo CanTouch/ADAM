@@ -51,6 +51,14 @@ A Playwright task that includes the word **"record"** is filmed. For example:
 - Open the trace with `.venv/bin/playwright show-trace trace.zip` to step through every action with screenshots and page snapshots.
 - With the Chrome Bridge backend, "record" keeps its usual meaning: an OBS screen recording.
 
+### Portal transfer demo (fixed routine)
+
+Say or type **"run the portal transfer demo"** and Adam runs `demos/portal_transfer.py`, a fixed script with no AI model in it. It reads `~/Videos/adam-demos/jobs.csv` and, for each job, fills in [Selenium's practice web form](https://www.selenium.dev/selenium/web/web-form.html): job ID, client, notes, the status in the dropdown (Completed → One, In progress → Two, Scheduled → Three) and `<job_id>.txt` as the upload. It submits the form and checks for "Form submitted" and "Received!".
+
+- A status with no dropdown option, such as "Option 9", isn't guessed. The row is marked FAILED ("unknown status: Option 9"), a screenshot is taken, and the routine goes on to the next row. A missing upload file fails the row the same way. A submit that doesn't show the confirmation is tried once more before it's marked FAILED.
+- At the end the browser shows a table of every row (job_id, client, status, result, reason) with a count of processed, OK and failed, for 5 seconds.
+- Adam runs it in a visible window and filmed, like record mode, then shows the video and trace paths. Run it yourself with `.venv/bin/python -m demos.portal_transfer --headed --record` (each flag is optional; `--csv` picks another jobs file).
+
 ## Requirements
 
 - Linux with an X11 desktop (developed on Linux Mint Cinnamon). Window tools use `wmctrl`; pop-ups use `notify-send`; spoken replies use `paplay`.
@@ -139,10 +147,10 @@ The orb at the top shows what Adam is doing: blue is standing by, teal is listen
 ## Tests
 
 ```bash
-.venv/bin/python -m unittest tests.test_browser_playwright tests.test_llm_provider
+.venv/bin/python -m unittest tests.test_browser_playwright tests.test_llm_provider tests.test_portal_transfer
 ```
 
-`tests.test_llm_provider` checks the provider settings, the rate-limit message (with a fake 429, no real request), and how requests are kept small, including the retry after a fake 413. The Playwright tests run a recorded Playwright task against a local page and check that the video and trace are saved, and that approvals behave as described above.
+`tests.test_llm_provider` checks the provider settings, the rate-limit message (with a fake 429, no real request), and how requests are kept small, including the retry after a fake 413. The Playwright tests run a recorded Playwright task against a local page and check that the video and trace are saved, and that approvals behave as described above. `tests.test_portal_transfer` runs the portal transfer routine against a local copy of the form and checks which rows come out OK and FAILED, and that Adam's command runs the script without asking the model.
 
 ## License
 

@@ -6,12 +6,15 @@ The window thread only calls handle_input(), which just hands text over.
 import json
 import queue
 import re
+import subprocess
+import sys
 import threading
 import uuid
 
 import approval
 import tools
 from brain import LimitReached
+from config import PROJECT_DIR
 from logger import log
 
 MAX_STEPS = 25          # per task
@@ -22,6 +25,10 @@ MAX_TOOL_RESULT = 20000
 OLD_TOOL_RESULT = 1500  # older results shrink to this when the history gets too long
 DISPLAY_CHARS = 300
 VOICE_COMMANDS = {"voice on": True, "unmute": True, "voice off": False, "mute": False}
+# Fixed scripts Adam runs as they are, with no model and no clicking of its own: phrase -> arguments.
+ROUTINES = {
+    "run the portal transfer demo": ["-m", "demos.portal_transfer", "--headed", "--record"],
+}
 
 
 def _plain(text):
@@ -38,6 +45,13 @@ def _short(value, n=DISPLAY_CHARS):
     return s if len(s) <= n else s[:n] + "..."
 
 
+def _routine(text):
+    """The ROUTINES phrase in what the user said, if any. Tolerates dictation:
+    'Adam, run the portal-transfer demo, please.' -> 'run the portal transfer demo'."""
+    words = " ".join(re.findall(r"[a-z]+", text.lower()))
+    return next((phrase for phrase in ROUTINES if phrase in words), None)
+
+
 class Agent:
     def __init__(self, ui, brain, voice=None, browser_backend="chrome_bridge"):
         """ui needs post(text), show_image(path) and notify(title, body, urgent), all thread-safe."""
@@ -51,6 +65,7 @@ class Agent:
         self._busy = False
         self._awaiting = False
         self._stop = threading.Event()
+        self._proc = None  # a routine's process, while one runs
         self._thread = threading.Thread(target=self._worker, daemon=True)
         self._thread.start()
 
@@ -78,6 +93,9 @@ class Agent:
                 self._stop.set()
                 if self._awaiting:
                     self._answers.put(False)
+                proc = self._proc
+                if proc:
+                    proc.terminate()
                 self.ui.post("Stopping.")
             else:
                 self.ui.post("Nothing running.")
@@ -90,7 +108,8 @@ class Agent:
             self.ui.notify("Adam is still busy", "Say or type stop to cancel the current task.")
             return
         self._busy = True
-        self._jobs.put(("task", text))
+        routine = _routine(text)
+        self._jobs.put(("routine", routine) if routine else ("task", text))
 
     def shutdown(self, timeout=5):
         self._stop.set()
@@ -109,7 +128,10 @@ class Agent:
                 return
             self._busy = True
             try:
-                self._run_task(payload)
+                if kind == "routine":
+                    self._run_routine(payload)
+                else:
+                    self._run_task(payload)
             except Exception as e:
                 self.ui.post(f"Error: {e}")
                 self.ui.notify("Adam hit an error", str(e))
@@ -144,6 +166,35 @@ class Agent:
                 print(saved, flush=True)
                 self.ui.post(saved)
                 self.ui.notify("Adam's demo is saved", saved)
+
+    def _run_routine(self, phrase):
+        """Run a fixed script from ROUTINES in its own process and show what it prints.
+        The model isn't asked anything; the script drives its own browser."""
+        command = [sys.executable, "-u", *ROUTINES[phrase]]
+        self.ui.post(f"Running the fixed routine for '{phrase}' (no AI model).")
+        self._proc = subprocess.Popen(command, cwd=PROJECT_DIR, stdout=subprocess.PIPE,
+                                      stderr=subprocess.STDOUT, text=True)
+        saved = []
+        try:
+            for line in self._proc.stdout:
+                line = line.rstrip()
+                if line.startswith(("Demo video:", "Trace:")):
+                    saved.append(line)
+                if line:
+                    self.ui.post(f"  {line}")
+            code = self._proc.wait()
+        finally:
+            self._proc = None
+        log("routine", {"command": " ".join(command[1:])}, "auto", f"exit code {code}")
+        if self._stop.is_set():
+            self.ui.post("Routine stopped.")
+        elif code:
+            self.ui.post(f"The routine stopped with an error (exit code {code}).")
+            self.ui.notify("Adam's routine failed", f"'{phrase}' exited with code {code}.")
+        if saved:
+            saved = "\n".join(saved)
+            print(saved, flush=True)
+            self.ui.notify("Adam's demo is saved", saved)
 
     def _run_steps(self, text):
         max_steps = PLAYWRIGHT_MAX_STEPS if tools.using_playwright() else MAX_STEPS
