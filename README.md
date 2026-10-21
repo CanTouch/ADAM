@@ -2,7 +2,7 @@
 
 Adam is a personal computer agent for the Linux desktop. You tell it what you want, by typing or by voice, and it does the job one step at a time: finding and organising files, writing notes, reading your Obsidian vault, opening apps and windows, and working in a web browser. Before anything destructive, it stops and asks you.
 
-**Demo video:** \<link\>
+**Demo video:** [Watch the 1-minute demo](https://drive.google.com/file/d/1mdsB-dr-N_xFl7QsHNmA5UgzLZhvrqYn/view?usp=sharing)
 
 ## What Adam can do
 
